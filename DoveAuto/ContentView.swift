@@ -84,6 +84,7 @@ struct ContentView: View {
                 Annotation("La mia auto", coordinate: p.coordinate, anchor: .center) {
                     CarMarker(heading: model.isMoving ? p.direzione : nil)
                 }
+                .annotationTitles(.hidden)
             }
             if model.guardConfig.armato == true,
                let la = model.guardConfig.armatoLat, let lo = model.guardConfig.armatoLon {
@@ -95,7 +96,6 @@ struct ContentView: View {
         .mapStyle(satellite ? .hybrid(elevation: .realistic)
                             : .standard(elevation: .flat, pointsOfInterest: .excludingAll))
         .mapControls { MapCompass() }
-        .annotationTitles(.hidden)
         .ignoresSafeArea()
         .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { _ in follow = false })
     }
