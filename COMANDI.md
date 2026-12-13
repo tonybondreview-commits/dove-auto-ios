@@ -45,12 +45,24 @@ accensione (anche quella del ladro). Sirena e messaggi brevi, per non suonare or
 - `risultato.messaggio`: testo libero mostrato sotto il comando.
 - Tenere solo le ultime 30 risposte.
 
-## Cosa deve fare la radio
-1. Ogni 10–15 s (anche in `live`) leggere `comandi.json`.
-2. Eseguire i comandi con `id` non ancora gestito e `scade` > adesso, in ordine.
-   Salvare in SharedPreferences gli id già gestiti (ultimi 50) per non ripeterli dopo un riavvio.
-3. Scrivere `ricevuto` subito per i comandi lenti (foto), poi `eseguito`/`errore`.
-4. Foto: PUT `foto/<nome>.jpg` con la Contents API (contenuto base64, JPEG ~150–300 KB).
-5. In antifurto attivo, dopo una foto mandare anche la notifica ntfy con il link alla PWA.
+## Sincronizzazione veloce (radio, PWA e app iOS)
+1. Ogni 3 s (2 s in diretta): `GET /repos/{owner}/{repo}/git/ref/heads/main` con `If-None-Match: <ETag>`.
+   Risposta **304** = niente di nuovo, e non consuma il limite di 5000 richieste/ora.
+2. Se il commit è cambiato: `GET /compare/<vecchio>...<nuovo>` per sapere quali file sono cambiati.
+3. Leggere solo quei file con `?ref=<sha del commit>`: la versione è esatta, mai in cache.
 
-Limite GitHub: 5000 richieste/ora per token. Leggere ogni 10 s ≈ 360/ora, più gli invii di posizione: ampiamente dentro.
+Tempi tipici: posizione visibile sull'iPhone 3–5 s dopo l'invio, comandi eseguiti in 3–5 s.
+
+## Intervalli della radio
+| situazione | invio posizione |
+|---|---|
+| in movimento | ogni 10 s |
+| diretta (`live`) | ogni 5 s per la durata richiesta |
+| ferma, radio accesa | ogni 5 min + subito quando si ferma/riparte |
+
+Ogni invio è un commit: GitHub tollera circa 500 scritture/ora, quindi sotto i 8–10 s non conviene scendere.
+
+## Esecuzione sulla radio (già implementata in CommandProcessor.kt)
+- Gli id gestiti sono salvati sulla radio: un comando non viene mai ripetuto, anche dopo un riavvio.
+- Foto e sirena scrivono prima `ricevuto`, poi `eseguito`/`errore`.
+- Foto: `foto/AAAAMMGG_HHMMSS_<camera>.jpg`; con l'antifurto attivo parte anche una notifica ntfy.
