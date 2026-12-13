@@ -1,0 +1,61 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versione Xcode
+        run: xcodebuild -version
+
+      - name: Installa XcodeGen
+        run: brew install xcodegen
+
+      - name: Genera progetto Xcode
+        run: xcodegen generate
+
+      - name: Compila (senza firma)
+        run: |
+          xcodebuild \
+            -project DoveAuto.xcodeproj \
+            -target DoveAuto \
+            -configuration Release \
+            -sdk iphoneos \
+            SYMROOT="$PWD/build" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tail -n 60
+          test -d build/Release-iphoneos/DoveAuto.app
+
+      - name: Crea IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/DoveAuto.app Payload/
+          zip -qry DoveAuto.ipa Payload
+          ls -lh DoveAuto.ipa
+
+      - name: Allega ai file della build
+        uses: actions/upload-artifact@v4
+        with:
+          name: DoveAuto-ipa
+          path: DoveAuto.ipa
+
+      - name: Pubblica come Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "build-${{ github.run_number }}" DoveAuto.ipa \
+            --title "Dov'è l'auto · build ${{ github.run_number }}" \
+            --notes "IPA non firmata: installala con Sideloadly (vedi LEGGIMI.md)." \
+            --latest
