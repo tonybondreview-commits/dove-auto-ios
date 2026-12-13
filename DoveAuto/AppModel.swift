@@ -28,6 +28,9 @@ final class AppModel {
     @ObservationIgnored private var lastGeocodeKey = ""
     @ObservationIgnored private var lastHapticKey = ""
     @ObservationIgnored private let geocoder = CLGeocoder()
+    @ObservationIgnored private var headSha: String?
+    @ObservationIgnored private var headEtag: String?
+    @ObservationIgnored private var syncing = false
 
     static let onlineMs: Double = 10 * 60_000
     static let movingMs: Double = 3 * 60_000
@@ -147,9 +150,9 @@ final class AppModel {
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
-                await self.refresh()
-                let seconds: UInt64 = self.liveActive ? 5 : 20
-                try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
+                await self.sync()
+                let ms: UInt64 = self.liveActive ? 2_000 : 3_000
+                try? await Task.sleep(nanoseconds: ms * 1_000_000)
             }
         }
     }
@@ -159,25 +162,55 @@ final class AppModel {
         pollTask = nil
     }
 
-    func refresh() async {
-        guard isConfigured else { return }
-        isLoading = true
-        defer { isLoading = false }
+    /// Aggiornamento manuale: rilegge tutto.
+    func refresh() async { await sync(force: true) }
+
+    /// Ogni 3 s (2 s in diretta) chiede a GitHub solo "è cambiato qualcosa?".
+    /// Se sì, legge i soli file cambiati alla versione esatta del commit: mai dati vecchi.
+    func sync(force: Bool = false) async {
+        guard isConfigured, !syncing else { return }
+        syncing = true
+        if force { isLoading = true }
+        defer { syncing = false; isLoading = false }
         let c = client
         do {
-            async let p = c.get("posizione.json")
-            async let g = c.get("config.json")
-            async let q = c.get("comandi.json")
-            async let r = c.get("risposte.json")
+            guard let head = try await c.head(etag: force ? nil : headEtag) else { return }
+            if head.sha == headSha && !force { headEtag = head.etag; return }
+            let previous = headSha
+
+            var changedFiles: Set<String>? = nil
+            if !force, let previous { changedFiles = await c.changedFiles(from: previous, to: head.sha) }
+            let changed = changedFiles
+            let needP = changed?.contains("posizione.json") ?? true
+            let needG = changed?.contains("config.json") ?? true
+            let needQ = changed?.contains("comandi.json") ?? true
+            let needR = changed?.contains("risposte.json") ?? true
+            let ref = head.sha
+            let dec = JSONDecoder()
+
+            async let p = Self.fetch(c, "posizione.json", ref, needP)
+            async let g = Self.fetch(c, "config.json", ref, needG)
+            async let q = Self.fetch(c, "comandi.json", ref, needQ)
+            async let r = Self.fetch(c, "risposte.json", ref, needR)
             let (pf, gf, qf, rf) = try await (p, g, q, r)
 
-            let dec = JSONDecoder()
-            if let pf, let decoded = try? dec.decode(Position.self, from: pf.data) { position = decoded }
-            guardConfig = gf.flatMap { try? dec.decode(GuardConfig.self, from: $0.data) } ?? GuardConfig()
-            commands = qf.flatMap { try? dec.decode(CommandsFile.self, from: $0.data) }?.coda ?? []
-            let list = rf.flatMap { try? dec.decode(ResponsesFile.self, from: $0.data) }?.risposte ?? []
-            responses = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+            if needP, let pf, let decoded = try? dec.decode(Position.self, from: pf.data) {
+                position = decoded
+            }
+            if needG {
+                guardConfig = gf.flatMap { try? dec.decode(GuardConfig.self, from: $0.data) } ?? GuardConfig()
+            }
+            if needQ {
+                commands = qf.flatMap { try? dec.decode(CommandsFile.self, from: $0.data) }?.coda ?? []
+            }
+            if needR {
+                let list = rf.flatMap { try? dec.decode(ResponsesFile.self, from: $0.data) }?.risposte ?? []
+                responses = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+            }
             errorMessage = nil
+            // solo a lettura riuscita: se qualcosa fallisce, al prossimo giro si riprova
+            headSha = head.sha
+            headEtag = head.etag
 
             if let pos = position { geocode(pos) }
             if let a = alarm, showAlarm, a.key != lastHapticKey {
@@ -189,6 +222,12 @@ final class AppModel {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private nonisolated static func fetch(_ c: GitHubClient, _ path: String, _ ref: String,
+                                          _ needed: Bool) async throws -> GitHubClient.RemoteFile? {
+        guard needed else { return nil }
+        return try await c.get(path, ref: ref)
     }
 
     private func geocode(_ p: Position) {
@@ -272,8 +311,6 @@ final class AppModel {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             let name = type == .foto ? "Foto" : type.title
             toast = radioOnline ? "\(name): inviato alla radio" : "\(name): in coda, partirà alla prossima accensione"
-            try? await Task.sleep(nanoseconds: 8_000_000_000)
-            await refresh()
         } catch {
             toast = error.localizedDescription
         }

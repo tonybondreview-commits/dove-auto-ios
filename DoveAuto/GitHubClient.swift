@@ -51,17 +51,56 @@ struct GitHubClient {
         return r
     }
 
-    private func readQuery() -> [URLQueryItem] {
-        [URLQueryItem(name: "ref", value: s.branch),
-         URLQueryItem(name: "_", value: String(Date().ms64))]
+    private var repoPath: String { "/repos/\(s.owner)/\(s.repo)" }
+
+    private func apiURL(_ path: String) -> URL {
+        var c = URLComponents()
+        c.scheme = "https"
+        c.host = "api.github.com"
+        c.path = repoPath + path
+        return c.url!
+    }
+
+    struct Head {
+        let sha: String
+        let etag: String?
+    }
+
+    /// Ultimo commit del branch. nil = niente di nuovo (risposta 304: non consuma il limite di GitHub).
+    func head(etag: String?) async throws -> Head? {
+        guard s.isComplete else { throw GHError.notConfigured }
+        var r = request(apiURL("/git/ref/heads/\(s.branch)"))
+        if let etag { r.setValue(etag, forHTTPHeaderField: "If-None-Match") }
+        let (data, resp) = try await URLSession.shared.data(for: r)
+        switch status(resp) {
+        case 304: return nil
+        case 200:
+            guard let j = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let obj = j["object"] as? [String: Any],
+                  let sha = obj["sha"] as? String else { throw GHError.badResponse }
+            let tag = (resp as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag")
+            return Head(sha: sha, etag: tag)
+        case 401: throw GHError.unauthorized
+        case let code: throw GHError.http(code)
+        }
+    }
+
+    /// File cambiati tra due commit (nil = non si sa: rileggere tutto).
+    func changedFiles(from: String, to: String) async -> Set<String>? {
+        guard let (data, resp) = try? await URLSession.shared.data(for: request(apiURL("/compare/\(from)...\(to)"))),
+              status(resp) == 200,
+              let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let files = (j["files"] as? [[String: Any]]) ?? []
+        return Set(files.compactMap { $0["filename"] as? String })
     }
 
     private func status(_ resp: URLResponse) -> Int { (resp as? HTTPURLResponse)?.statusCode ?? 0 }
 
-    /// Il file, oppure nil se non esiste ancora.
-    func get(_ path: String) async throws -> RemoteFile? {
+    /// Il file alla versione `ref` (branch o sha di commit), oppure nil se non esiste ancora.
+    func get(_ path: String, ref: String? = nil) async throws -> RemoteFile? {
         guard s.isComplete else { throw GHError.notConfigured }
-        let (data, resp) = try await URLSession.shared.data(for: request(contentsURL(path, query: readQuery())))
+        let query = [URLQueryItem(name: "ref", value: ref ?? s.branch)]
+        let (data, resp) = try await URLSession.shared.data(for: request(contentsURL(path, query: query)))
         switch status(resp) {
         case 200:
             guard let j = try JSONSerialization.jsonObject(with: data) as? [String: Any],
