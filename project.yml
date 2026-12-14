@@ -18,11 +18,14 @@ targets:
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Support/Info.plist   # solo lo schema doveauto:// (il resto lo genera Xcode)
         INFOPLIST_KEY_CFBundleDisplayName: "Dov'è l'auto"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Serve per la bussola di «Trova l'auto»: indica dove andare per ritrovare l'auto."
+        INFOPLIST_KEY_NSCameraUsageDescription: "Per fotografare il posto dove hai parcheggiato (piano, colonna)."
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_PREVIEWS: YES

@@ -8,6 +8,7 @@ struct StatusPanel: View {
     var onCommands: () -> Void
     var onDestination: () -> Void
     var onTrips: () -> Void
+    var onFind: () -> Void
     @State private var askNoNtfy = false
 
     var body: some View {
@@ -56,7 +57,7 @@ struct StatusPanel: View {
 
             HStack(spacing: 8) {
                 Button(action: onCenter) { Text("Centra").panelLabel() }
-                Button(action: openInMaps) { Text("Portami lì").panelLabel(primary: true) }
+                Button(action: onFind) { Label("Trova l'auto", systemImage: "location.north.circle.fill").panelLabel(primary: true) }
                 if let url = shareURL {
                     ShareLink(item: url, subject: Text("Posizione auto")) { Text("Condividi").panelLabel() }
                 } else {
@@ -145,12 +146,5 @@ struct StatusPanel: View {
         let on = model.guardConfig.armato != true
         if on && model.ntfyTopic.isEmpty { askNoNtfy = true; return }
         Task { await model.setGuard(on) }
-    }
-
-    private func openInMaps() {
-        guard let p = model.position else { return }
-        let item = MKMapItem(placemark: MKPlacemark(coordinate: p.coordinate))
-        item.name = "La mia auto"
-        item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
     }
 }

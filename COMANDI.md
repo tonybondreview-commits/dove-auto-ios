@@ -81,3 +81,10 @@ Scarta i viaggi sotto 300 m o sotto 1 minuto. Se manca internet, i viaggi restan
 ```
 `viaggi/<id>.json`: `{ "v": 1, "id": …, "inizio": …, "punti": [[secondi dalla partenza, lat, lon, km/h], …] }`
 (un punto ogni 30 m circa). I km sono la somma dei tratti GPS percorsi sopra ~3,6 km/h.
+
+## Scheda alla chiave tolta e «Trova l'auto»
+
+Quando si toglie la chiave la radio (AutoHome 3.51+) manda sul topic ntfy una scheda: via del parcheggio,
+viaggio appena finito (km, durata, media), liquido e batteria se letti dall'OBD in quel momento, foto della retrocamera.
+Toccandola si apre l'app su **Trova l'auto** (`doveauto://trova`): bussola verso l'auto, distanza in linea d'aria,
+foto e nota del parcheggio salvate solo sul telefono (si cancellano quando l'auto si sposta di oltre 80 m).

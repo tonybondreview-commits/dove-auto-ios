@@ -15,7 +15,7 @@ enum TrackRange: String, CaseIterable, Identifiable {
 }
 
 enum ActiveSheet: String, Identifiable {
-    case commands, settings, destination, trips
+    case commands, settings, destination, trips, find
     var id: String { rawValue }
 }
 
@@ -38,7 +38,8 @@ struct ContentView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             StatusPanel(range: $range, onCenter: { center() }, onCommands: { sheet = .commands },
-                        onDestination: { sheet = .destination }, onTrips: { sheet = .trips })
+                        onDestination: { sheet = .destination }, onTrips: { sheet = .trips },
+                        onFind: { sheet = .find })
         }
         .overlay(alignment: .top) { toastView }
         .sheet(item: $sheet) { s in
@@ -47,6 +48,15 @@ struct ContentView: View {
             case .settings: SettingsView()
             case .destination: DestinationView()
             case .trips: TripsView()
+            case .find: FindCarView()
+            }
+        }
+        // tocco sulla scheda della radio (ntfy): doveauto://trova
+        .onOpenURL { url in
+            guard url.scheme == "doveauto" else { return }
+            if url.host == "trova" {
+                model.dismissAlarm()
+                sheet = .find
             }
         }
         .fullScreenCover(isPresented: Binding(

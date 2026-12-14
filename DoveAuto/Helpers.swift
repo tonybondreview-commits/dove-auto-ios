@@ -50,6 +50,18 @@ enum Fmt {
         return f.string(from: Date(timeIntervalSince1970: ms / 1000))
     }
 
+    /// "alle 18:40", "ieri alle 18:40" oppure "il 12 dic alle 18:40"
+    static func dayTime(_ ms: Double) -> String {
+        let d = Date(timeIntervalSince1970: ms / 1000)
+        let cal = Calendar.current
+        if cal.isDateInToday(d) { return "alle \(hm(ms))" }
+        if cal.isDateInYesterday(d) { return "ieri alle \(hm(ms))" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "it_IT")
+        f.dateFormat = "d MMM"
+        return "il \(f.string(from: d)) alle \(hm(ms))"
+    }
+
     static func distance(_ m: Double) -> String {
         if m >= 1000 { return String(format: "%.1f km", m / 1000).replacingOccurrences(of: ".", with: ",") }
         return "\(Int(m.rounded())) m"
