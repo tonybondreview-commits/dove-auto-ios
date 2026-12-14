@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel   # i Mac arm64 di GitHub spesso sono pieni
     steps:
       - uses: actions/checkout@v4
 
