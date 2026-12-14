@@ -14,6 +14,11 @@ final class AppModel {
     var position: Position?
     var guardConfig = GuardConfig()
     var commands: [RemoteCommand] = []
+    var trips: [Trip] = []
+    var recentPlaces: [SavedPlace] = []
+    var homePlace: SavedPlace?
+    @ObservationIgnored private var tripCache: [String: [[Double]]] = [:]
+    @ObservationIgnored private var placeNames: [String: String] = [:]
     var responses: [String: CommandResponse] = [:]
 
     // Stato interfaccia
@@ -44,6 +49,10 @@ final class AppModel {
                               token: Keychain.get("token") ?? "")
         ntfyTopic = d.string(forKey: "ntfy") ?? ""
         alarmSeenKey = d.string(forKey: "alarmSeenKey") ?? ""
+        let dec = JSONDecoder()
+        recentPlaces = d.data(forKey: "recentPlaces").flatMap { try? dec.decode([SavedPlace].self, from: $0) } ?? []
+        homePlace = d.data(forKey: "homePlace").flatMap { try? dec.decode(SavedPlace.self, from: $0) }
+        placeNames = (d.dictionary(forKey: "placeNames") as? [String: String]) ?? [:]
     }
 
     var client: GitHubClient { GitHubClient(s: settings) }
@@ -135,6 +144,8 @@ final class AppModel {
         switch c.tipo {
         case "foto":
             return c.parametri?["camera"]?.string == "strada" ? "Foto strada" : "Foto abitacolo"
+        case "naviga":
+            return "Naviga: \(c.parametri?["nome"]?.string ?? "destinazione")"
         case "messaggio":
             let t = c.parametri?["testo"]?.string ?? ""
             return "Messaggio: “\(t.prefix(30))\(t.count > 30 ? "…" : "")”"
@@ -185,6 +196,7 @@ final class AppModel {
             let needG = changed?.contains("config.json") ?? true
             let needQ = changed?.contains("comandi.json") ?? true
             let needR = changed?.contains("risposte.json") ?? true
+            let needV = changed?.contains("viaggi.json") ?? true
             let ref = head.sha
             let dec = JSONDecoder()
 
@@ -192,7 +204,8 @@ final class AppModel {
             async let g = Self.fetch(c, "config.json", ref, needG)
             async let q = Self.fetch(c, "comandi.json", ref, needQ)
             async let r = Self.fetch(c, "risposte.json", ref, needR)
-            let (pf, gf, qf, rf) = try await (p, g, q, r)
+            async let v = Self.fetch(c, "viaggi.json", ref, needV)
+            let (pf, gf, qf, rf, vf) = try await (p, g, q, r, v)
 
             if needP, let pf, let decoded = try? dec.decode(Position.self, from: pf.data) {
                 position = decoded
@@ -206,6 +219,9 @@ final class AppModel {
             if needR {
                 let list = rf.flatMap { try? dec.decode(ResponsesFile.self, from: $0.data) }?.risposte ?? []
                 responses = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+            }
+            if needV {
+                trips = vf.flatMap { try? dec.decode(TripsFile.self, from: $0.data) }?.viaggi ?? []
             }
             errorMessage = nil
             // solo a lettura riuscita: se qualcosa fallisce, al prossimo giro si riprova
@@ -314,5 +330,63 @@ final class AppModel {
         } catch {
             toast = error.localizedDescription
         }
+    }
+
+    // MARK: - Manda all'auto
+
+    func sendDestination(_ place: SavedPlace) async {
+        await send(.naviga, parametri: ["nome": place.name, "indirizzo": place.address,
+                                       "lat": place.lat, "lon": place.lon])
+        recentPlaces.removeAll { $0.id == place.id }
+        recentPlaces.insert(place, at: 0)
+        if recentPlaces.count > 8 { recentPlaces.removeLast(recentPlaces.count - 8) }
+        if let d = try? JSONEncoder().encode(recentPlaces) { UserDefaults.standard.set(d, forKey: "recentPlaces") }
+    }
+
+    func setHome(_ place: SavedPlace?) {
+        homePlace = place.map { SavedPlace(name: "Casa", address: $0.address, lat: $0.lat, lon: $0.lon) }
+        if let h = homePlace, let d = try? JSONEncoder().encode(h) {
+            UserDefaults.standard.set(d, forKey: "homePlace")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "homePlace")
+        }
+    }
+
+    /// La destinazione mandata più di recente e non ancora eseguita dalla radio.
+    var pendingDestination: RemoteCommand? {
+        guard let c = commands.last(where: { $0.tipo == "naviga" }) else { return nil }
+        return state(of: c) == "attesa" ? c : nil
+    }
+
+    // MARK: - Diario dei viaggi
+
+    func tripPoints(_ t: Trip) async -> [[Double]] {
+        let path = t.file ?? "viaggi/\(Int64(t.id)).json"
+        if let p = tripCache[path] { return p }
+        guard let f = try? await client.get(path),
+              let d = try? JSONDecoder().decode(TripDetail.self, from: f.data) else { return [] }
+        let pts = d.punti ?? []
+        tripCache[path] = pts
+        return pts
+    }
+
+    /// Nome breve di un luogo (via o città), calcolato una volta sola e ricordato.
+    func placeName(_ c: CLLocationCoordinate2D) async -> String {
+        if let h = homePlace,
+           CLLocation(latitude: h.lat, longitude: h.lon).distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude)) < 150 {
+            return "Casa"
+        }
+        let key = String(format: "%.4f,%.4f", c.latitude, c.longitude)
+        if let n = placeNames[key] { return n }
+        let g = CLGeocoder()
+        guard let pm = try? await g.reverseGeocodeLocation(CLLocation(latitude: c.latitude, longitude: c.longitude),
+                                                            preferredLocale: Locale(identifier: "it_IT")).first else {
+            return String(format: "%.4f, %.4f", c.latitude, c.longitude)
+        }
+        let name = pm.areasOfInterest?.first ?? [pm.thoroughfare, pm.locality].compactMap { $0 }.joined(separator: ", ")
+        let n = name.isEmpty ? (pm.locality ?? key) : name
+        placeNames[key] = n
+        UserDefaults.standard.set(placeNames, forKey: "placeNames")
+        return n
     }
 }

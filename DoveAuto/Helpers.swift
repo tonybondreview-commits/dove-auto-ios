@@ -32,6 +32,24 @@ enum Fmt {
         return "\(Int((s / 86_400).rounded())) g fa"
     }
 
+    /// "24 min" oppure "1 h 05 min"
+    static func duration(_ sec: Double) -> String {
+        let m = Int((sec / 60).rounded())
+        if m < 60 { return "\(max(m, 1)) min" }
+        return String(format: "%d h %02d min", m / 60, m % 60)
+    }
+
+    static func km(_ km: Double) -> String {
+        String(format: km < 100 ? "%.1f km" : "%.0f km", km).replacingOccurrences(of: ".", with: ",")
+    }
+
+    static func hm(_ ms: Double) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "it_IT")
+        f.dateFormat = "HH:mm"
+        return f.string(from: Date(timeIntervalSince1970: ms / 1000))
+    }
+
     static func distance(_ m: Double) -> String {
         if m >= 1000 { return String(format: "%.1f km", m / 1000).replacingOccurrences(of: ".", with: ",") }
         return "\(Int(m.rounded())) m"

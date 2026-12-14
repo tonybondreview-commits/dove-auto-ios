@@ -15,7 +15,7 @@ enum TrackRange: String, CaseIterable, Identifiable {
 }
 
 enum ActiveSheet: String, Identifiable {
-    case commands, settings
+    case commands, settings, destination, trips
     var id: String { rawValue }
 }
 
@@ -37,13 +37,16 @@ struct ContentView: View {
             topBar
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            StatusPanel(range: $range, onCenter: { center() }, onCommands: { sheet = .commands })
+            StatusPanel(range: $range, onCenter: { center() }, onCommands: { sheet = .commands },
+                        onDestination: { sheet = .destination }, onTrips: { sheet = .trips })
         }
         .overlay(alignment: .top) { toastView }
         .sheet(item: $sheet) { s in
             switch s {
             case .commands: CommandsView()
             case .settings: SettingsView()
+            case .destination: DestinationView()
+            case .trips: TripsView()
             }
         }
         .fullScreenCover(isPresented: Binding(

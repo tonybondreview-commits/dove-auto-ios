@@ -23,6 +23,7 @@ La PWA aggiunge in fondo e tiene gli ultimi 30 comandi.
 | `sirena` | `secondi` (15) | volume al massimo e suono d'allarme | 10 min |
 | `messaggio` | `testo` | lo mostra a tutto schermo e lo legge col TTS | 10 min |
 | `ping` | – | risponde subito | 10 min |
+| `naviga` | `nome`, `indirizzo`, `lat`, `lon` | AutoHome avvia la navigazione verso la meta (al primo fix GPS) | 12 h |
 
 Scadenze lunghe per foto e posizione: se l'auto è spenta, il comando parte alla prossima
 accensione (anche quella del ladro). Sirena e messaggi brevi, per non suonare ore dopo.
@@ -66,3 +67,17 @@ Ogni invio è un commit: GitHub tollera circa 500 scritture/ora, quindi sotto i 
 - Gli id gestiti sono salvati sulla radio: un comando non viene mai ripetuto, anche dopo un riavvio.
 - Foto e sirena scrivono prima `ricevuto`, poi `eseguito`/`errore`.
 - Foto: `foto/AAAAMMGG_HHMMSS_<camera>.jpg`; con l'antifurto attivo parte anche una notifica ntfy.
+
+## Diario dei viaggi (scritto dalla radio)
+La radio divide il GPS in viaggi: inizia sopra ~7 km/h, finisce con la chiave tolta o dopo 5 min da ferma.
+Scarta i viaggi sotto 300 m o sotto 1 minuto. Se manca internet, i viaggi restano in coda sulla radio.
+
+`viaggi.json` (ultimi 500):
+```json
+{ "v": 1, "viaggi": [
+  { "id": 1765550000000, "inizio": 1765550000000, "fine": 1765551440000, "km": 18.4, "durata": 1440,
+    "vmax": 92, "vmedia": 46, "da": [46.4983, 11.3548], "a": [46.51, 11.33], "file": "viaggi/1765550000000.json" }
+] }
+```
+`viaggi/<id>.json`: `{ "v": 1, "id": …, "inizio": …, "punti": [[secondi dalla partenza, lat, lon, km/h], …] }`
+(un punto ogni 30 m circa). I km sono la somma dei tratti GPS percorsi sopra ~3,6 km/h.

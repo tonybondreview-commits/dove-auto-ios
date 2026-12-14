@@ -76,7 +76,7 @@ struct AlarmInfo: Equatable {
 
 /// Comandi che la radio sa eseguire (vedi COMANDI.md)
 enum CommandType: String, CaseIterable {
-    case posizione, live, stopLive = "stop_live", foto, sirena, messaggio, ping
+    case posizione, live, stopLive = "stop_live", foto, sirena, messaggio, ping, naviga
 
     var title: String {
         switch self {
@@ -87,6 +87,7 @@ enum CommandType: String, CaseIterable {
         case .sirena: return "Sirena"
         case .messaggio: return "Messaggio"
         case .ping: return "Ping"
+        case .naviga: return "Destinazione"
         }
     }
 
@@ -95,6 +96,7 @@ enum CommandType: String, CaseIterable {
         switch self {
         case .posizione, .live, .foto: return 24 * 3_600_000
         case .stopLive: return 30 * 60_000
+        case .naviga: return 12 * 3_600_000
         case .sirena, .messaggio, .ping: return 10 * 60_000
         }
     }
@@ -106,4 +108,38 @@ enum CommandType: String, CaseIterable {
         default: return [:]
         }
     }
+}
+
+// MARK: - Diario dei viaggi (scritto dalla radio)
+
+/// Una riga di viaggi.json
+struct Trip: Decodable, Identifiable, Hashable {
+    var id: Double
+    var inizio: Double
+    var fine: Double
+    var km: Double
+    var durata: Double
+    var vmax: Double?
+    var vmedia: Double?
+    var da: [Double]
+    var a: [Double]
+    var file: String?
+
+    var from: CLLocationCoordinate2D { .init(latitude: da.first ?? 0, longitude: da.count > 1 ? da[1] : 0) }
+    var to: CLLocationCoordinate2D { .init(latitude: a.first ?? 0, longitude: a.count > 1 ? a[1] : 0) }
+}
+
+struct TripsFile: Decodable { var viaggi: [Trip]? }
+
+/// viaggi/<id>.json: punti [secondi dalla partenza, lat, lon, km/h]
+struct TripDetail: Decodable { var punti: [[Double]]? }
+
+/// Destinazione scelta sull'iPhone (recenti e Casa)
+struct SavedPlace: Codable, Identifiable, Hashable {
+    var name: String
+    var address: String
+    var lat: Double
+    var lon: Double
+    var id: String { String(format: "%.5f,%.5f", lat, lon) }
+    var coordinate: CLLocationCoordinate2D { .init(latitude: lat, longitude: lon) }
 }

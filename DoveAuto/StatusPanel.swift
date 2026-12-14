@@ -6,6 +6,8 @@ struct StatusPanel: View {
     @Binding var range: TrackRange
     var onCenter: () -> Void
     var onCommands: () -> Void
+    var onDestination: () -> Void
+    var onTrips: () -> Void
     @State private var askNoNtfy = false
 
     var body: some View {
@@ -59,6 +61,27 @@ struct StatusPanel: View {
                     ShareLink(item: url, subject: Text("Posizione auto")) { Text("Condividi").panelLabel() }
                 } else {
                     Text("Condividi").panelLabel().opacity(0.4)
+                }
+            }
+            .buttonStyle(.plain)
+
+            if let c = model.pendingDestination {
+                Label {
+                    Text("In attesa della radio: \(c.parametri?["nome"]?.string ?? "destinazione")")
+                        .lineLimit(1)
+                } icon: {
+                    Image(systemName: "location.north.line.fill")
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color(red: 0.61, green: 0.75, blue: 1))
+            }
+
+            HStack(spacing: 8) {
+                Button(action: onDestination) {
+                    Label("Manda all'auto", systemImage: "location.north.line.fill").panelLabel()
+                }
+                Button(action: onTrips) {
+                    Label("Viaggi", systemImage: "point.topleft.down.to.point.bottomright.curvepath.fill").panelLabel()
                 }
             }
             .buttonStyle(.plain)
