@@ -124,6 +124,7 @@ struct FindCarView: View {
     @State private var showCamera = false
     @State private var showPhoto = false
     @State private var aligned = false
+    @State private var showAR = false
 
     private var car: CLLocationCoordinate2D? { model.position?.coordinate }
 
@@ -174,6 +175,9 @@ struct FindCarView: View {
                 photo = ParkingMemo.photo(for: car)
             }
             .ignoresSafeArea()
+        }
+        .fullScreenCover(isPresented: $showAR) {
+            ARFindView(compass: compass)
         }
         .fullScreenCover(isPresented: $showPhoto) {
             ZStack(alignment: .topTrailing) {
@@ -240,7 +244,9 @@ struct FindCarView: View {
         return (dist, rel)
     }
 
-    private func isNear(_ dist: Double) -> Bool {
+    private func isNear(_ dist: Double) -> Bool { Self.isNear(dist, compass: compass) }
+
+    static func isNear(_ dist: Double, compass: PhoneCompass) -> Bool {
         dist < max(12, min(compass.location?.horizontalAccuracy ?? 12, 25))
     }
 
@@ -315,8 +321,12 @@ struct FindCarView: View {
     }
 
     private func directionText(_ g: (dist: Double, rel: Double?)) -> String {
-        if isNear(g.dist) { return "Sei arrivato: guardati intorno" }
-        guard let r = g.rel else { return "in linea d'aria · bussola non disponibile" }
+        Self.directionText(dist: g.dist, rel: g.rel, compass: compass)
+    }
+
+    static func directionText(dist: Double, rel: Double?, compass: PhoneCompass) -> String {
+        if isNear(dist, compass: compass) { return "Sei arrivato: guardati intorno" }
+        guard let r = rel else { return "in linea d'aria · bussola non disponibile" }
         let a = abs(r), side = r > 0 ? "destra" : "sinistra"
         let dir: String
         switch a {
@@ -376,6 +386,11 @@ struct FindCarView: View {
                     Label("Nota", systemImage: "pencil").panelLabel(height: 52)
                 }
             }
+            if ARFinder.supported {
+                Button { showAR = true } label: {
+                    Label("Cerca con la fotocamera (AR)", systemImage: "arkit").panelLabel(height: 52)
+                }
+            }
             Button { walk(to: car) } label: {
                 Text("Indicazioni a piedi in Mappe").font(.system(size: 16, weight: .bold)).panelLabel(primary: true, height: 54)
             }
@@ -391,6 +406,10 @@ struct FindCarView: View {
     }
 
     private func bearing(from a: CLLocationCoordinate2D, to b: CLLocationCoordinate2D) -> Double {
+        Self.bearing(from: a, to: b)
+    }
+
+    static func bearing(from a: CLLocationCoordinate2D, to b: CLLocationCoordinate2D) -> Double {
         let la1 = a.latitude * .pi / 180, la2 = b.latitude * .pi / 180
         let dl = (b.longitude - a.longitude) * .pi / 180
         let y = sin(dl) * cos(la2)
